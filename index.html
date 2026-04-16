@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        .title {
+            color: #fff;
+            font-size: 32px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            background: rgba(255,255,255,0.1);
+            padding: 15px 30px;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 18px;
+        }
+        .current-player {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .player-indicator {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+        }
+        .player-indicator.black {
+            background: radial-gradient(circle at 30% 30%, #555, #000);
+        }
+        .player-indicator.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #ccc);
+        }
+        .canvas-container {
+            position: relative;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        #gameCanvas {
+            display: block;
+            cursor: pointer;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .btn {
+            padding: 12px 25px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn-secondary {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: #fff;
+        }
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            background: rgba(255,255,255,0.1);
+            padding: 10px;
+            border-radius: 10px;
+        }
+        .mode-btn {
+            padding: 10px 20px;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .mode-btn.active {
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.3);
+        }
+        .mode-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        .difficulty-selector {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .difficulty-selector label {
+            color: #fff;
+        }
+        .difficulty-selector select {
+            padding: 8px 15px;
+            border-radius: 6px;
+            border: none;
+            background: rgba(255,255,255,0.9);
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            color: #fff;
+            padding: 30px 50px;
+            border-radius: 15px;
+            font-size: 24px;
+            z-index: 100;
+            display: none;
+            text-align: center;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+            to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        }
+        .message.show {
+            display: block;
+        }
+        .undo-count {
+            color: #aaa;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="title">五子棋</h1>
+        
+        <div class="mode-selector">
+            <button class="mode-btn active" data-mode="ai">人机对战</button>
+            <button class="mode-btn" data-mode="pvp">双人对战</button>
+        </div>
+        
+        <div class="difficulty-selector" id="difficultySelector">
+            <label>AI难度：</label>
+            <select id="difficulty">
+                <option value="1">简单</option>
+                <option value="2" selected>中等</option>
+                <option value="3">困难</option>
+            </select>
+        </div>
+        
+        <div class="status-bar">
+            <div class="current-player">
+                <span>当前：</span>
+                <div class="player-indicator black" id="playerIndicator"></div>
+                <span id="playerText">黑方</span>
+            </div>
+            <span class="undo-count" id="undoCount">悔棋次数：3</span>
+        </div>
+        
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+        </div>
+        
+        <div class="controls">
+            <button class="btn btn-primary" id="undoBtn">悔棋</button>
+            <button class="btn btn-secondary" id="restartBtn">重新开始</button>
+        </div>
+    </div>
+    
+    <div class="message" id="message"></div>
+
+    <script>
+    (function() {
+        const BOARD_SIZE = 15;
+        const CANVAS_SIZE = 600;
+        const CELL_SIZE = CANVAS_SIZE / (BOARD_SIZE + 1);
+        const PIECE_RADIUS = CELL_SIZE * 0.4;
+        const MAX_UNDO = 3;
+        
+        const EMPTY = 0;
+        const BLACK = 1;
+        const WHITE = 2;
+        
+        let canvas, ctx;
+        let board = [];
+        let currentPlayer = BLACK;
+        let gameOver = false;
+        let gameMode = 'ai';
+        let difficulty = 2;
+        let moveHistory = [];
+        let undoCount = MAX_UNDO;
+        let winningPieces = [];
+        let hoverPos = null;
+        let animatingPiece = null;
+        let flashingInterval = null;
+        
+        function init() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            
+            initBoard();
+            bindEvents();
+            loadGameState();
+            draw();
+        }
+        
+        function initBoard() {
+            board = [];
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                board[i] = [];
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    board[i][j] = EMPTY;
+                }
+            }
+            currentPlayer = BLACK;
+            gameOver = false;
+            moveHistory = [];
+            undoCount = MAX_UNDO;
+            winningPieces = [];
+            stopFlashing();
+            updateStatus();
+        }
+        
+        function bindEvents() {
+            canvas.addEventListener('click', handleClick);
+            canvas.addEventListener('mousemove', handleMouseMove);
+            canvas.addEventListener('mouseleave', handleMouseLeave);
+            
+            document.getElementById('undoBtn').addEventListener('click', undo);
+            document.getElementById('restartBtn').addEventListener('click', restart);
+            
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    gameMode = this.dataset.mode;
+                    document.getElementById('difficultySelector').style.display = 
+                        gameMode === 'ai' ? 'flex' : 'none';
+                    restart();
+                });
+            });
+            
+            document.getElementById('difficulty').addEventListener('change', function() {
+                difficulty = parseInt(this.value);
+                restart();
+            });
+        }
+        
+        function handleClick(e) {
+            if (gameOver) return;
+            if (gameMode === 'ai' && currentPlayer === WHITE) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            const pos = getBoardPosition(x, y);
+            if (pos && board[pos.row][pos.col] === EMPTY) {
+                makeMove(pos.row, pos.col);
+            }
+        }
+        
+        function handleMouseMove(e) {
+            if (gameOver) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            hoverPos = getBoardPosition(x, y);
+            draw();
+        }
+        
+        function handleMouseLeave() {
+            hoverPos = null;
+            draw();
+        }
+        
+        function getBoardPosition(x, y) {
+            const col = Math.round((x - CELL_SIZE) / CELL_SIZE);
+            const row = Math.round((y - CELL_SIZE) / CELL_SIZE);
+            
+            if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
+                const centerX = CELL_SIZE + col * CELL_SIZE;
+                const centerY = CELL_SIZE + row * CELL_SIZE;
+                const distance = Math.sqrt((x - centerX) ** 2 + (y - centerY) ** 2);
+                
+                if (distance < CELL_SIZE * 0.5) {
+                    return { row, col };
+                }
+            }
+            return null;
+        }
+        
+        function makeMove(row, col) {
+            board[row][col] = currentPlayer;
+            moveHistory.push({ row, col, player: currentPlayer });
+            
+            animatePiece(row, col, currentPlayer);
+            
+            const winner = checkWin(row, col);
+            if (winner) {
+                gameOver = true;
+                showWinMessage(winner);
+                saveGameState();
+                return;
+            }
+            
+            if (isBoardFull()) {
+                gameOver = true;
+                showMessage('平局！');
+                saveGameState();
+                return;
+            }
+            
+            currentPlayer = currentPlayer === BLACK ? WHITE : BLACK;
+            updateStatus();
+            saveGameState();
+            
+            if (gameMode === 'ai' && currentPlayer === WHITE && !gameOver) {
+                setTimeout(aiMove, 500);
+            }
+        }
+        
+        function animatePiece(row, col, player) {
+            animatingPiece = { row, col, player, scale: 0 };
+            const startTime = Date.now();
+            const duration = 150;
+            
+            function animate() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                animatingPiece.scale = easeOutBack(progress);
+                
+                draw();
+                
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    animatingPiece = null;
+                }
+            }
+            
+            animate();
+        }
+        
+        function easeOutBack(x) {
+            const c1 = 1.70158;
+            const c3 = c1 + 1;
+            return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        }
+        
+        function checkWin(row, col) {
+            const player = board[row][col];
+            const directions = [
+                [0, 1],
+                [1, 0],
+                [1, 1],
+                [1, -1]
+            ];
+            
+            for (const [dr, dc] of directions) {
+                const pieces = [{ row, col }];
+                
+                for (let i = 1; i < 5; i++) {
+                    const r = row + dr * i;
+                    const c = col + dc * i;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        pieces.push({ row: r, col: c });
+                    } else {
+                        break;
+                    }
+                }
+                
+                for (let i = 1; i < 5; i++) {
+                    const r = row - dr * i;
+                    const c = col - dc * i;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        pieces.push({ row: r, col: c });
+                    } else {
+                        break;
+                    }
+                }
+                
+                if (pieces.length >= 5) {
+                    winningPieces = pieces.slice(0, 5);
+                    startFlashing();
+                    return player;
+                }
+            }
+            
+            return null;
+        }
+        
+        function isBoardFull() {
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] === EMPTY) return false;
+                }
+            }
+            return true;
+        }
+        
+        function startFlashing() {
+            let visible = true;
+            stopFlashing();
+            flashingInterval = setInterval(() => {
+                visible = !visible;
+                winningPieces.forEach(p => p.visible = visible);
+                draw();
+            }, 300);
+        }
+        
+        function stopFlashing() {
+            if (flashingInterval) {
+                clearInterval(flashingInterval);
+                flashingInterval = null;
+            }
+        }
+        
+        function showWinMessage(winner) {
+            const text = winner === BLACK ? '黑方获胜！' : '白方获胜！';
+            showMessage(text);
+        }
+        
+        function showMessage(text) {
+            const msg = document.getElementById('message');
+            msg.textContent = text;
+            msg.classList.add('show');
+            setTimeout(() => msg.classList.remove('show'), 3000);
+        }
+        
+        function updateStatus() {
+            const indicator = document.getElementById('playerIndicator');
+            const text = document.getElementById('playerText');
+            
+            indicator.className = 'player-indicator ' + (currentPlayer === BLACK ? 'black' : 'white');
+            text.textContent = currentPlayer === BLACK ? '黑方' : '白方';
+            
+            document.getElementById('undoCount').textContent = `悔棋次数：${undoCount}`;
+            document.getElementById('undoBtn').disabled = undoCount === 0 || gameOver;
+        }
+        
+        function undo() {
+            if (undoCount <= 0 || gameOver || moveHistory.length === 0) return;
+            
+            stopFlashing();
+            winningPieces = [];
+            
+            const steps = gameMode === 'ai' ? 2 : 1;
+            let actualSteps = 0;
+            
+            for (let i = 0; i < steps && moveHistory.length > 0; i++) {
+                const move = moveHistory.pop();
+                board[move.row][move.col] = EMPTY;
+                actualSteps++;
+            }
+            
+            if (actualSteps > 0) {
+                undoCount--;
+                currentPlayer = moveHistory.length > 0 ? 
+                    moveHistory[moveHistory.length - 1].player : BLACK;
+                currentPlayer = currentPlayer === BLACK ? WHITE : BLACK;
+            }
+            
+            updateStatus();
+            draw();
+            saveGameState();
+        }
+        
+        function restart() {
+            initBoard();
+            draw();
+            saveGameState();
+        }
+        
+        function draw() {
+            drawBoard();
+            drawPieces();
+            drawHover();
+            drawAnimatingPiece();
+            drawWinningLine();
+        }
+        
+        function drawBoard() {
+            const gradient = ctx.createLinearGradient(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+            gradient.addColorStop(0, '#DEB887');
+            gradient.addColorStop(0.5, '#D2B48C');
+            gradient.addColorStop(1, '#C4A574');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+            
+            ctx.strokeStyle = '#8B7355';
+            ctx.lineWidth = 1;
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                ctx.beginPath();
+                ctx.moveTo(CELL_SIZE, CELL_SIZE + i * CELL_SIZE);
+                ctx.lineTo(CANVAS_SIZE - CELL_SIZE, CELL_SIZE + i * CELL_SIZE);
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(CELL_SIZE + i * CELL_SIZE, CELL_SIZE);
+                ctx.lineTo(CELL_SIZE + i * CELL_SIZE, CANVAS_SIZE - CELL_SIZE);
+                ctx.stroke();
+            }
+            
+            drawStarPoints();
+        }
+        
+        function drawStarPoints() {
+            const points = [
+                [3, 3], [3, 7], [3, 11],
+                [7, 3], [7, 7], [7, 11],
+                [11, 3], [11, 7], [11, 11]
+            ];
+            
+            ctx.fillStyle = '#8B7355';
+            points.forEach(([row, col]) => {
+                ctx.beginPath();
+                ctx.arc(
+                    CELL_SIZE + col * CELL_SIZE,
+                    CELL_SIZE + row * CELL_SIZE,
+                    4, 0, Math.PI * 2
+                );
+                ctx.fill();
+            });
+        }
+        
+        function drawPieces() {
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] !== EMPTY) {
+                        if (animatingPiece && animatingPiece.row === i && animatingPiece.col === j) {
+                            continue;
+                        }
+                        
+                        const isWinning = winningPieces.some(p => p.row === i && p.col === j);
+                        const visible = !isWinning || (winningPieces.find(p => p.row === i && p.col === j)?.visible !== false);
+                        
+                        if (visible) {
+                            drawPiece(i, j, board[i][j], 1);
+                        }
+                    }
+                }
+            }
+        }
+        
+        function drawPiece(row, col, player, scale) {
+            const x = CELL_SIZE + col * CELL_SIZE;
+            const y = CELL_SIZE + row * CELL_SIZE;
+            const radius = PIECE_RADIUS * scale;
+            
+            ctx.save();
+            
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetX = 3;
+            ctx.shadowOffsetY = 3;
+            
+            const gradient = ctx.createRadialGradient(
+                x - radius * 0.3, y - radius * 0.3, radius * 0.1,
+                x, y, radius
+            );
+            
+            if (player === BLACK) {
+                gradient.addColorStop(0, '#555');
+                gradient.addColorStop(0.5, '#333');
+                gradient.addColorStop(1, '#000');
+            } else {
+                gradient.addColorStop(0, '#fff');
+                gradient.addColorStop(0.5, '#f0f0f0');
+                gradient.addColorStop(1, '#ccc');
+            }
+            
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            ctx.restore();
+        }
+        
+        function drawHover() {
+            if (!hoverPos || gameOver) return;
+            if (board[hoverPos.row][hoverPos.col] !== EMPTY) return;
+            if (gameMode === 'ai' && currentPlayer === WHITE) return;
+            
+            const x = CELL_SIZE + hoverPos.col * CELL_SIZE;
+            const y = CELL_SIZE + hoverPos.row * CELL_SIZE;
+            
+            ctx.save();
+            ctx.globalAlpha = 0.4;
+            
+            const gradient = ctx.createRadialGradient(x, y, 0, x, y, PIECE_RADIUS);
+            if (currentPlayer === BLACK) {
+                gradient.addColorStop(0, '#333');
+                gradient.addColorStop(1, '#000');
+            } else {
+                gradient.addColorStop(0, '#fff');
+                gradient.addColorStop(1, '#ccc');
+            }
+            
+            ctx.beginPath();
+            ctx.arc(x, y, PIECE_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            ctx.restore();
+        }
+        
+        function drawAnimatingPiece() {
+            if (!animatingPiece) return;
+            drawPiece(animatingPiece.row, animatingPiece.col, animatingPiece.player, animatingPiece.scale);
+        }
+        
+        function drawWinningLine() {
+            if (winningPieces.length < 5) return;
+            
+            ctx.save();
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 3;
+            ctx.shadowColor = '#ff0000';
+            ctx.shadowBlur = 10;
+            
+            ctx.beginPath();
+            const first = winningPieces[0];
+            const last = winningPieces[4];
+            ctx.moveTo(CELL_SIZE + first.col * CELL_SIZE, CELL_SIZE + first.row * CELL_SIZE);
+            ctx.lineTo(CELL_SIZE + last.col * CELL_SIZE, CELL_SIZE + last.row * CELL_SIZE);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        function aiMove() {
+            if (gameOver || currentPlayer !== WHITE) return;
+            
+            const depth = difficulty + 1;
+            const move = findBestMove(depth);
+            
+            if (move) {
+                makeMove(move.row, move.col);
+            }
+        }
+        
+        function findBestMove(depth) {
+            let bestScore = -Infinity;
+            let bestMove = null;
+            const candidates = getCandidateMoves();
+            
+            for (const move of candidates) {
+                board[move.row][move.col] = WHITE;
+                const score = minimax(depth - 1, -Infinity, Infinity, false);
+                board[move.row][move.col] = EMPTY;
+                
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMove = move;
+                }
+            }
+            
+            return bestMove;
+        }
+        
+        function minimax(depth, alpha, beta, isMaximizing) {
+            const winner = checkWinner();
+            if (winner === WHITE) return 10000 + depth;
+            if (winner === BLACK) return -10000 - depth;
+            if (depth === 0 || isBoardFull()) return evaluateBoard();
+            
+            const candidates = getCandidateMoves();
+            
+            if (isMaximizing) {
+                let maxScore = -Infinity;
+                for (const move of candidates) {
+                    board[move.row][move.col] = WHITE;
+                    const score = minimax(depth - 1, alpha, beta, false);
+                    board[move.row][move.col] = EMPTY;
+                    maxScore = Math.max(maxScore, score);
+                    alpha = Math.max(alpha, score);
+                    if (beta <= alpha) break;
+                }
+                return maxScore;
+            } else {
+                let minScore = Infinity;
+                for (const move of candidates) {
+                    board[move.row][move.col] = BLACK;
+                    const score = minimax(depth - 1, alpha, beta, true);
+                    board[move.row][move.col] = EMPTY;
+                    minScore = Math.min(minScore, score);
+                    beta = Math.min(beta, score);
+                    if (beta <= alpha) break;
+                }
+                return minScore;
+            }
+        }
+        
+        function checkWinner() {
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] !== EMPTY) {
+                        if (checkWinAt(i, j)) {
+                            return board[i][j];
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+        
+        function checkWinAt(row, col) {
+            const player = board[row][col];
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            
+            for (const [dr, dc] of directions) {
+                let count = 1;
+                
+                for (let i = 1; i < 5; i++) {
+                    const r = row + dr * i;
+                    const c = col + dc * i;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+                
+                for (let i = 1; i < 5; i++) {
+                    const r = row - dr * i;
+                    const c = col - dc * i;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+                
+                if (count >= 5) return true;
+            }
+            return false;
+        }
+        
+        function getCandidateMoves() {
+            const candidates = [];
+            const visited = new Set();
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] !== EMPTY) {
+                        for (let di = -2; di <= 2; di++) {
+                            for (let dj = -2; dj <= 2; dj++) {
+                                const ni = i + di;
+                                const nj = j + dj;
+                                const key = `${ni},${nj}`;
+                                if (ni >= 0 && ni < BOARD_SIZE && nj >= 0 && nj < BOARD_SIZE &&
+                                    board[ni][nj] === EMPTY && !visited.has(key)) {
+                                    visited.add(key);
+                                    candidates.push({ row: ni, col: nj });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            if (candidates.length === 0) {
+                candidates.push({ row: 7, col: 7 });
+            }
+            
+            candidates.sort((a, b) => {
+                const scoreA = evaluatePosition(a.row, a.col);
+                const scoreB = evaluatePosition(b.row, b.col);
+                return scoreB - scoreA;
+            });
+            
+            return candidates.slice(0, 15);
+        }
+        
+        function evaluatePosition(row, col) {
+            let score = 0;
+            
+            board[row][col] = WHITE;
+            score += evaluatePoint(row, col, WHITE) * 1.1;
+            board[row][col] = EMPTY;
+            
+            board[row][col] = BLACK;
+            score += evaluatePoint(row, col, BLACK);
+            board[row][col] = EMPTY;
+            
+            return score;
+        }
+        
+        function evaluateBoard() {
+            let score = 0;
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    if (board[i][j] === WHITE) {
+                        score += evaluatePoint(i, j, WHITE);
+                    } else if (board[i][j] === BLACK) {
+                        score -= evaluatePoint(i, j, BLACK);
+                    }
+                }
+            }
+            
+            return score;
+        }
+        
+        function evaluatePoint(row, col, player) {
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            let totalScore = 0;
+            
+            for (const [dr, dc] of directions) {
+                const line = getLine(row, col, dr, dc, player);
+                totalScore += evaluateLine(line, player);
+            }
+            
+            return totalScore;
+        }
+        
+        function getLine(row, col, dr, dc, player) {
+            const line = [];
+            
+            for (let i = -4; i <= 4; i++) {
+                const r = row + dr * i;
+                const c = col + dc * i;
+                if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE) {
+                    line.push(board[r][c]);
+                } else {
+                    line.push(-1);
+                }
+            }
+            
+            return line;
+        }
+        
+        function evaluateLine(line, player) {
+            const opponent = player === WHITE ? BLACK : WHITE;
+            let score = 0;
+            
+            const patterns = [
+                { pattern: [player, player, player, player, player], score: 100000 },
+                { pattern: [EMPTY, player, player, player, player, EMPTY], score: 10000 },
+                { pattern: [player, player, player, player, EMPTY], score: 1000 },
+                { pattern: [EMPTY, player, player, player, player], score: 1000 },
+                { pattern: [EMPTY, player, player, player, EMPTY], score: 500 },
+                { pattern: [player, player, player, EMPTY], score: 100 },
+                { pattern: [EMPTY, player, player, player], score: 100 },
+                { pattern: [EMPTY, player, player, EMPTY], score: 50 },
+                { pattern: [player, player, EMPTY], score: 10 },
+                { pattern: [EMPTY, player, player], score: 10 },
+            ];
+            
+            for (const { pattern, score: s } of patterns) {
+                if (containsPattern(line, pattern)) {
+                    score += s;
+                }
+            }
+            
+            return score;
+        }
+        
+        function containsPattern(line, pattern) {
+            const lineStr = line.join(',');
+            const patternStr = pattern.join(',');
+            return lineStr.includes(patternStr);
+        }
+        
+        function saveGameState() {
+            const state = {
+                board: board,
+                currentPlayer: currentPlayer,
+                gameOver: gameOver,
+                gameMode: gameMode,
+                difficulty: difficulty,
+                moveHistory: moveHistory,
+                undoCount: undoCount,
+                winningPieces: winningPieces
+            };
+            localStorage.setItem('wuziqi_state', JSON.stringify(state));
+        }
+        
+        function loadGameState() {
+            const saved = localStorage.getItem('wuziqi_state');
+            if (saved) {
+                try {
+                    const state = JSON.parse(saved);
+                    board = state.board;
+                    currentPlayer = state.currentPlayer;
+                    gameOver = state.gameOver;
+                    gameMode = state.gameMode;
+                    difficulty = state.difficulty;
+                    moveHistory = state.moveHistory || [];
+                    undoCount = state.undoCount || MAX_UNDO;
+                    winningPieces = state.winningPieces || [];
+                    
+                    document.querySelectorAll('.mode-btn').forEach(btn => {
+                        btn.classList.toggle('active', btn.dataset.mode === gameMode);
+                    });
+                    document.getElementById('difficulty').value = difficulty;
+                    document.getElementById('difficultySelector').style.display = 
+                        gameMode === 'ai' ? 'flex' : 'none';
+                    
+                    if (winningPieces.length > 0) {
+                        startFlashing();
+                    }
+                    
+                    updateStatus();
+                } catch (e) {
+                    initBoard();
+                }
+            }
+        }
+        
+        init();
+    })();
+    </script>
+</body>
+</html>
